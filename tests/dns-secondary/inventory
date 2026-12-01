@@ -1,0 +1,6 @@
+# Both groups in the test container: the primary is a stand-in of the dns-catalog server tool
+[ispconfig_dns_primaries]
+primary ansible_connection=local ansible_python_interpreter=/usr/bin/python3
+
+[ispconfig_dns_secondaries]
+secondary ansible_connection=local ansible_python_interpreter=/usr/bin/python3

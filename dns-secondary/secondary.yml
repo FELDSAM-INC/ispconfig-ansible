@@ -42,7 +42,37 @@
   become: true
   vars:
     ispcp_primaries: "{{ groups['ispconfig_dns_primaries'] }}"
+    # BIND serves zone transfers to anyone unless allow-transfer says otherwise; a secondary has no one to serve them to
+    ispcp_allow_transfer: "{{ ispcp_secondary_allow_transfer | default(['none']) }}"
   tasks:
+    - name: Check the transfer setting
+      ansible.builtin.assert:
+        that:
+          - ispcp_allow_transfer is sequence
+          - ispcp_allow_transfer is not string
+          - ispcp_allow_transfer is not mapping
+        fail_msg: "ispcp_secondary_allow_transfer is a list, for example [none] or [192.0.2.30, 'key \"tertiary\"']."
+
+    - name: Read the BIND options
+      ansible.builtin.slurp:
+        src: /etc/bind/named.conf.options
+      register: ispcp_bind_options
+      when: ispcp_allow_transfer | length > 0
+
+    # BIND refuses a second allow-transfer in options: stop before anything is changed
+    - name: Check that the options set no transfer list of their own
+      ansible.builtin.assert:
+        that: ispcp_own_options is not search('allow-transfer')
+        fail_msg: >-
+          /etc/bind/named.conf.options sets allow-transfer outside the block of this playbook. Remove it, or set
+          ispcp_secondary_allow_transfer to [] to keep it.
+      vars:
+        ispcp_own_options: >-
+          {{ ispcp_bind_options.content | b64decode
+             | regex_replace('(?s)// BEGIN ISPConfig catalog zones [(]Ansible[)].*?// END ISPConfig catalog zones [(]Ansible[)]', '')
+             | regex_replace('(?s)/[*].*?[*]/', '') | regex_replace('(?m)(//|#).*$', '') }}
+      when: ispcp_allow_transfer | length > 0
+
     - name: Check that every primary exported its catalog
       ansible.builtin.assert:
         that:
@@ -77,7 +107,7 @@
         mode: "0644"
       notify: Reload BIND
 
-    - name: Provision member zones from the catalogs
+    - name: Provision member zones from the catalogs and refuse zone transfers
       ansible.builtin.blockinfile:
         path: /etc/bind/named.conf.options
         insertafter: '^options\s*\{'

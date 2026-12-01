@@ -6,6 +6,11 @@ server's catalog name and key with `ispconfig-dns-catalog export`, registers the
 BIND, writes the keys (root:bind 0640), the catalog zones and the `catalog-zones` block of `named.conf.options`, checks
 the configuration and reloads BIND. Running it again changes nothing; it also adds new primaries or secondaries.
 
+The same block sets `allow-transfer { none; };`: BIND serves zone transfers to anyone unless told otherwise, and a
+secondary would hand out every zone of the catalog. Queries and the transfers from the primaries are not affected. When
+`named.conf.options` already has an `allow-transfer` of its own, the playbook stops before changing anything; remove it
+or set `ispcp_secondary_allow_transfer: []` to keep it.
+
 ```sh
 cd dns-secondary
 cp inventory.example.yml inventory.yml     # list the ISPConfig DNS servers and the secondaries
@@ -21,6 +26,7 @@ The playbook needs root (`become`) on both groups and Ansible 2.15 or newer. Var
 | --- | --- | --- | --- |
 | `ispcp_primary_addresses` | primaries | the host's IPv4 address | addresses the secondaries transfer from (IP addresses, not names) |
 | `ispcp_secondary_addresses` | secondaries | the host's IPv4 address | addresses the primaries notify |
+| `ispcp_secondary_allow_transfer` | secondaries | `[none]` | who may transfer zones from the secondary (BIND address match list, for example `[192.0.2.30, 'key "tertiary"']`); `[]` leaves it to `named.conf.options` |
 | `ispcp_install_packages` | secondaries | `true` | install `bind9` |
 | `ispcp_manage_service` | secondaries | `true` | enable and start `named` |
 

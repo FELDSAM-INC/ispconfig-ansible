@@ -4,3 +4,6 @@
 		zone "{{ catalog.catalog }}" default-primaries { {% for address in hostvars[host].ispcp_primary_addresses %}{{ address }} key "{{ catalog.key.name }}"; {% endfor %}} zone-directory "catz" in-memory no min-update-interval 10;
 {% endfor %}
 	};
+{% if ispcp_allow_transfer | length > 0 %}
+	allow-transfer { {% for item in ispcp_allow_transfer %}{{ item }}; {% endfor %}};
+{% endif %}
