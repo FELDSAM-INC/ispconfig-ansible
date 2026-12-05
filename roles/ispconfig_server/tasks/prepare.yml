@@ -70,6 +70,9 @@
   ansible.builtin.import_tasks: hosts_file.yml
   when: ispconfig_manage_hosts_file | bool
 
+- name: Root logs in over SSH with a key only
+  ansible.builtin.import_tasks: ssh.yml
+
 - name: Check the FQDN
   ansible.builtin.command: hostname -f
   register: ispconfig_hostname_check

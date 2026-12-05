@@ -1,0 +1,95 @@
+# Root logs in over SSH with a key only (ispconfig_ssh_permit_root_login: prohibit-password): password guessing on
+# root ends, while Ansible and the panel's server tools log in as root with keys. Other accounts, such as the
+# customers' SSH users, keep their password logins. sshd takes the first value it reads, and Debian and Ubuntu include
+# sshd_config.d before the rest of sshd_config, so a drop-in that sorts first decides; the effective setting is checked.
+# Runs on every ISPConfig server (prepare.yml) and on the DNS secondaries (dns-secondary/secondary.yml).
+- name: Root login over SSH
+  vars:
+    ispconfig_ssh_root: "{{ ispconfig_ssh_permit_root_login | default('prohibit-password') }}"
+    ispconfig_ssh_dropin: /etc/ssh/sshd_config.d/10-ispconfig-ansible.conf
+  block:
+    - name: Check the root login setting
+      ansible.builtin.assert:
+        that: ispconfig_ssh_root in ['prohibit-password', 'yes', '']
+        fail_msg: >-
+          ispconfig_ssh_permit_root_login is prohibit-password (root with a key only), yes, or '' (the system's setting).
+          Ansible and the panel's server tools log in as root, so root needs at least key logins.
+        quiet: true
+
+    - name: Look for the SSH server
+      ansible.builtin.stat:
+        path: /etc/ssh/sshd_config
+      register: ispconfig_sshd_config
+
+    # Ansible logging in as root with a password would lock itself out with the next run.
+    - name: Read the SSH keys of root
+      ansible.builtin.slurp:
+        src: /root/.ssh/authorized_keys
+      register: ispconfig_root_keys
+      failed_when: false
+      when: &ispconfig_ssh_by_root
+        - ispconfig_sshd_config.stat.exists
+        - ispconfig_ssh_root == 'prohibit-password'
+        - ansible_user | default('') == 'root'
+        - ansible_connection | default('ssh') in ['ssh', 'smart', 'paramiko', 'ansible.builtin.ssh', 'ansible.builtin.paramiko_ssh']
+
+    - name: Check that root has an SSH key
+      ansible.builtin.assert:
+        that: (ispconfig_root_keys.content | default('') | b64decode) is search('(^|\s)(ssh-|ecdsa-|sk-)\S+\s+AAAA', multiline=true)
+        fail_msg: >-
+          Ansible logs in as root, but /root/.ssh/authorized_keys has no key, so root must be logging in with a password.
+          Add your key there (ssh-copy-id root@{{ inventory_hostname }}) before root loses password logins, or set
+          ispconfig_ssh_permit_root_login: '' to keep the system's setting.
+        quiet: true
+      when: *ispconfig_ssh_by_root
+
+    - name: Write the root login setting of SSH
+      ansible.builtin.copy:
+        dest: "{{ ispconfig_ssh_dropin }}"
+        content: |
+          # Managed by ispconfig-ansible (ispconfig_ssh_permit_root_login). sshd takes the first value it reads.
+          PermitRootLogin {{ ispconfig_ssh_root }}
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/sbin/sshd -t -f %s
+      register: ispconfig_ssh_written
+      when:
+        - ispconfig_sshd_config.stat.exists
+        - ispconfig_ssh_root | length > 0
+
+    - name: Remove the root login setting of SSH
+      ansible.builtin.file:
+        path: "{{ ispconfig_ssh_dropin }}"
+        state: absent
+      register: ispconfig_ssh_removed
+      when: ispconfig_ssh_root | length == 0
+
+    - name: Read the effective SSH settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: ispconfig_sshd_settings
+      changed_when: false
+      when:
+        - ispconfig_sshd_config.stat.exists
+        - ispconfig_ssh_root | length > 0
+
+    # sshd -T names prohibit-password by its older name without-password.
+    - name: Check that the root login setting takes effect
+      ansible.builtin.assert:
+        that: >-
+          ispconfig_sshd_settings.stdout_lines | select('match', '^permitrootlogin ') | first | default('') | split(' ') | last
+          in (['prohibit-password', 'without-password'] if ispconfig_ssh_root == 'prohibit-password' else [ispconfig_ssh_root])
+        fail_msg: >-
+          sshd does not use PermitRootLogin {{ ispconfig_ssh_root }} from {{ ispconfig_ssh_dropin }}: a value read
+          before it decides (in /etc/ssh/sshd_config above its Include line, or in a file of /etc/ssh/sshd_config.d that
+          sorts first). Remove that value.
+        quiet: true
+      when:
+        - ispconfig_sshd_config.stat.exists
+        - ispconfig_ssh_root | length > 0
+
+    - name: Reload the SSH server
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded
+      when: ispconfig_ssh_written is changed or ispconfig_ssh_removed is changed

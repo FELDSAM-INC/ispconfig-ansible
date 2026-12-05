@@ -1,0 +1,10 @@
+# The SSH tasks of the ispconfig_server role as prepare.yml runs them, on a container that Ansible reaches over SSH as
+# root, like the production servers.
+- name: Root login over SSH
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: The role's tasks
+      ansible.builtin.include_role:
+        name: ispconfig_server
+        tasks_from: ssh

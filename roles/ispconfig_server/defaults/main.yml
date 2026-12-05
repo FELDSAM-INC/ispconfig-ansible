@@ -7,6 +7,9 @@ ispconfig_hostname: "{{ inventory_hostname }}"
 # ispconfig_address: 10.0.0.11
 ispconfig_set_hostname: true
 ispconfig_manage_hosts_file: true
+# Root logs in over SSH with a key only (prohibit-password), or also with a password (yes); '' leaves the system's
+# setting. Ansible and the panel's server tools log in as root with keys. Other accounts keep password logins.
+ispconfig_ssh_permit_root_login: prohibit-password
 
 # Autoinstaller (https://www.ispconfig.org/documentation/installing-ispconfig-with-the-autoinstaller/). It is not
 # versioned; pin the SHA-256 of a reviewed copy to fail instead of installing a changed one.

@@ -11,6 +11,9 @@ secondary would hand out every zone of the catalog. Queries and the transfers fr
 `named.conf.options` already has an `allow-transfer` of its own, the playbook stops before changing anything; remove it
 or set `ispcp_secondary_allow_transfer: []` to keep it.
 
+Like the ISPConfig servers, the secondaries get `PermitRootLogin prohibit-password`: root logs in over SSH with a key
+only (`ispconfig_ssh_permit_root_login`, see [SSH root login](../README.md#ssh-root-login)).
+
 ```sh
 cd dns-secondary
 cp inventory.example.yml inventory.yml     # list the ISPConfig DNS servers and the secondaries

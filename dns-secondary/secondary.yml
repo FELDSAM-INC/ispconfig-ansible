@@ -45,6 +45,11 @@
     # BIND serves zone transfers to anyone unless allow-transfer says otherwise; a secondary has no one to serve them to
     ispcp_allow_transfer: "{{ ispcp_secondary_allow_transfer | default(['none']) }}"
   tasks:
+    # The same setting as on the ISPConfig servers (roles/ispconfig_server/tasks/ssh.yml); a path, so the playbook
+    # also runs from its own folder.
+    - name: Root logs in over SSH with a key only
+      ansible.builtin.include_tasks: ../roles/ispconfig_server/tasks/ssh.yml
+
     - name: Check the transfer setting
       ansible.builtin.assert:
         that:

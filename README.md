@@ -292,6 +292,21 @@ of a server resets ufw, so rules added outside ISPConfig are lost; put them in `
 
 `ispconfig_firewall: false` leaves out ufw, ISPConfig's firewall management and the record.
 
+## SSH root login
+
+Every server, the DNS secondaries too, gets `PermitRootLogin prohibit-password` in
+`/etc/ssh/sshd_config.d/10-ispconfig-ansible.conf`: root logs in with a key only, so password guessing on root ends
+(a production web server saw over 11,000 attempts a day). Ansible and the panel's server tools log in as root with
+keys; other accounts, such as the customers' SSH and SFTP users, keep their password logins. sshd takes the first value
+it reads, and Debian and Ubuntu include `sshd_config.d` at the top of `sshd_config`, so the file decides over a
+`PermitRootLogin` further down; the run checks the effective setting with `sshd -T` and reloads sshd when the file
+changes.
+
+The run stops before changing anything when Ansible logs in as root and `/root/.ssh/authorized_keys` has no key (it
+would lock itself out), and after writing the file when a value read before it decides (above the `Include` line, or
+in a file of `sshd_config.d` that sorts first). `ispconfig_ssh_permit_root_login: "yes"` allows root passwords again,
+`''` removes the file and leaves the system's setting.
+
 ## Variables
 
 Set them in `group_vars/all.yml`, or per group or host. They are listed with their defaults in
@@ -318,6 +333,7 @@ Set them in `group_vars/all.yml`, or per group or host. They are listed with the
 | `ispconfig_mail_filter` | `rspamd` | spam filter of the mail servers: `rspamd` or `amavis` |
 | `ispconfig_roundcube` | `true` | Roundcube webmail on mail servers that also run a web server |
 | `ispconfig_set_hostname`, `ispconfig_manage_hosts_file` | `true` | set the host name, manage `/etc/hosts` |
+| `ispconfig_ssh_permit_root_login` | `prohibit-password` | root over SSH with a key only; `"yes"` also with a password, `''` the system's setting |
 | `ispconfig_rest_install` | `true` | ispconfig-rest and the server tools on the panel |
 | `ispconfig_rest_version` | `v1.5.0` | managed REST release (1.4.2+), or main/develop |
 | `ispconfig_rest_user` | `ispconfig-rest` | dedicated API web/FPM and checkout account |
@@ -352,6 +368,7 @@ bash tests/rest-deployment.sh      # disposable container: install, legacy ident
 bash tests/php53-security.sh       # build patched CLI/FPM, then check OOM, multipart parsing and worker reuse
 bash tests/mariadb-config.sh       # database server MariaDB settings on every supported system's MariaDB
 bash tests/hosts-file.sh           # /etc/hosts server list: full runs, --limit and failed servers keep every server
+bash tests/ssh-root-login.sh       # root over SSH with a key only, through Ansible's own SSH login (IMAGE=debian:13)
 bash tests/e2e/run.sh              # panel, web, database and DNS servers in systemd containers (Docker)
 ```
 
